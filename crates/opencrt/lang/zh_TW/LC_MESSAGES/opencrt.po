@@ -3238,3 +3238,72 @@ msgstr "{} 的使用者名稱："
 
 msgid "Password for {} on {}:"
 msgstr "{} 在 {} 上的密碼："
+
+msgid "Download the new .flatpak from the release page and install it with flatpak install --user."
+msgstr "請從發行頁面下載新的 .flatpak，並以 flatpak install --user 安裝。"
+
+msgid "SCP (SSH sessions)"
+msgstr "SCP（SSH 工作階段）"
+
+msgid "SCP"
+msgstr "SCP"
+
+msgid "Send SCP..."
+msgstr "透過 SCP 傳送..."
+
+msgid "Receive SCP..."
+msgstr "透過 SCP 接收..."
+
+msgid "Convert SecureCRT Scripts..."
+msgstr "轉換 SecureCRT 指令碼..."
+
+msgid "Convert SecureCRT Scripts"
+msgstr "轉換 SecureCRT 指令碼"
+
+msgid "Convert SecureCRT Scripts Folder"
+msgstr "選擇要轉換的 SecureCRT 指令碼資料夾"
+
+msgid "Python scripts"
+msgstr "Python 指令碼"
+
+msgid "Remote file path:"
+msgstr "遠端檔案路徑："
+
+msgid "SCP requires a connected SSH2 session."
+msgstr "SCP 需要已連線的 SSH2 工作階段。"
+
+msgid "An SCP transfer is already running in this tab."
+msgstr "此分頁中已有正在進行的 SCP 傳輸。"
+
+msgid "SCP: sending..."
+msgstr "SCP：正在傳送..."
+
+msgid "SCP: receiving..."
+msgstr "SCP：正在接收..."
+
+msgid "Files..."
+msgstr "檔案..."
+
+msgid "Folder..."
+msgstr "資料夾..."
+
+msgid "Choose Python 3 (.py) SecureCRT scripts or a folder of scripts to convert to Rhai (.rhai)."
+msgstr "選擇要轉換為 Rhai (.rhai) 的 Python 3 (.py) SecureCRT 指令碼或指令碼資料夾。"
+
+msgid "No Python (.py) scripts were found."
+msgstr "找不到 Python (.py) 指令碼。"
+
+msgid "Converted {}."
+msgstr "已轉換 {}。"
+
+msgid "Converted with {} TODO item(s); fix them before running."
+msgstr "已轉換，包含 {} 處 TODO；執行前請先處理。"
+
+msgid "Converted: {}, partial (TODO): {}, Python 2 refused: {}, errors: {}."
+msgstr "已轉換：{}，部分轉換 (TODO)：{}，拒絕的 Python 2：{}，錯誤：{}。"
+
+msgid " Converted logon scripts: {}."
+msgstr " 已轉換登入指令碼：{}。"
+
+msgid "The script converter ({}) is missing; it must be installed next to OpenCRT."
+msgstr "缺少指令碼轉換器 ({})；它必須安裝在 OpenCRT 同目錄下。"

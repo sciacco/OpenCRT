@@ -3241,3 +3241,72 @@ msgstr "Uporabniško ime za {}:"
 
 msgid "Password for {} on {}:"
 msgstr "Geslo za {} na {}:"
+
+msgid "Download the new .flatpak from the release page and install it with flatpak install --user."
+msgstr "Prenesite novi .flatpak s strani izdaje in ga namestite z ukazom flatpak install --user."
+
+msgid "SCP (SSH sessions)"
+msgstr "SCP (seje SSH)"
+
+msgid "SCP"
+msgstr "SCP"
+
+msgid "Send SCP..."
+msgstr "Pošlji prek SCP..."
+
+msgid "Receive SCP..."
+msgstr "Prejmi prek SCP..."
+
+msgid "Convert SecureCRT Scripts..."
+msgstr "Pretvori skripte SecureCRT..."
+
+msgid "Convert SecureCRT Scripts"
+msgstr "Pretvori skripte SecureCRT"
+
+msgid "Convert SecureCRT Scripts Folder"
+msgstr "Mapa s skripti SecureCRT za pretvorbo"
+
+msgid "Python scripts"
+msgstr "Skripti Python"
+
+msgid "Remote file path:"
+msgstr "Pot do oddaljene datoteke:"
+
+msgid "SCP requires a connected SSH2 session."
+msgstr "SCP zahteva povezano sejo SSH2."
+
+msgid "An SCP transfer is already running in this tab."
+msgstr "V tem zavihku že poteka prenos SCP."
+
+msgid "SCP: sending..."
+msgstr "SCP: pošiljanje..."
+
+msgid "SCP: receiving..."
+msgstr "SCP: prejemanje..."
+
+msgid "Files..."
+msgstr "Datoteke..."
+
+msgid "Folder..."
+msgstr "Mapa..."
+
+msgid "Choose Python 3 (.py) SecureCRT scripts or a folder of scripts to convert to Rhai (.rhai)."
+msgstr "Izberite skripte SecureCRT Python 3 (.py) ali mapo s skripti za pretvorbo v Rhai (.rhai)."
+
+msgid "No Python (.py) scripts were found."
+msgstr "Ni najdenih skriptov Python (.py)."
+
+msgid "Converted {}."
+msgstr "Pretvorjeno: {}."
+
+msgid "Converted with {} TODO item(s); fix them before running."
+msgstr "Pretvorjeno z {} opombami TODO; popravite jih pred zagonom."
+
+msgid "Converted: {}, partial (TODO): {}, Python 2 refused: {}, errors: {}."
+msgstr "Pretvorjeno: {}, delno (TODO): {}, zavrnjeno Python 2: {}, napake: {}."
+
+msgid " Converted logon scripts: {}."
+msgstr " Pretvorjeni prijavni skripti: {}."
+
+msgid "The script converter ({}) is missing; it must be installed next to OpenCRT."
+msgstr "Pretvornik skriptov ({}) manjka; nameščen mora biti poleg OpenCRT."

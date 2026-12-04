@@ -3240,3 +3240,72 @@ msgstr "Používateľské meno pre {}:"
 
 msgid "Password for {} on {}:"
 msgstr "Heslo pre {} na {}:"
+
+msgid "Download the new .flatpak from the release page and install it with flatpak install --user."
+msgstr "Stiahnite nový .flatpak zo stránky vydania a nainštalujte ho príkazom flatpak install --user."
+
+msgid "SCP (SSH sessions)"
+msgstr "SCP (relácie SSH)"
+
+msgid "SCP"
+msgstr "SCP"
+
+msgid "Send SCP..."
+msgstr "Odoslať cez SCP..."
+
+msgid "Receive SCP..."
+msgstr "Prijať cez SCP..."
+
+msgid "Convert SecureCRT Scripts..."
+msgstr "Previesť skripty SecureCRT..."
+
+msgid "Convert SecureCRT Scripts"
+msgstr "Previesť skripty SecureCRT"
+
+msgid "Convert SecureCRT Scripts Folder"
+msgstr "Priečinok skriptov SecureCRT na prevod"
+
+msgid "Python scripts"
+msgstr "Skripty Python"
+
+msgid "Remote file path:"
+msgstr "Cesta k vzdialenému súboru:"
+
+msgid "SCP requires a connected SSH2 session."
+msgstr "SCP vyžaduje pripojenú reláciu SSH2."
+
+msgid "An SCP transfer is already running in this tab."
+msgstr "Na tejto karte už prebieha prenos SCP."
+
+msgid "SCP: sending..."
+msgstr "SCP: odosielanie..."
+
+msgid "SCP: receiving..."
+msgstr "SCP: prijímanie..."
+
+msgid "Files..."
+msgstr "Súbory..."
+
+msgid "Folder..."
+msgstr "Priečinok..."
+
+msgid "Choose Python 3 (.py) SecureCRT scripts or a folder of scripts to convert to Rhai (.rhai)."
+msgstr "Vyberte skripty SecureCRT v Pythone 3 (.py) alebo priečinok skriptov na prevod do Rhai (.rhai)."
+
+msgid "No Python (.py) scripts were found."
+msgstr "Nenašli sa žiadne skripty Python (.py)."
+
+msgid "Converted {}."
+msgstr "Prevedené {}."
+
+msgid "Converted with {} TODO item(s); fix them before running."
+msgstr "Prevedené s {} položkami TODO; pred spustením ich opravte."
+
+msgid "Converted: {}, partial (TODO): {}, Python 2 refused: {}, errors: {}."
+msgstr "Prevedené: {}, čiastočne (TODO): {}, odmietnuté Python 2: {}, chyby: {}."
+
+msgid " Converted logon scripts: {}."
+msgstr " Prevedené prihlasovacie skripty: {}."
+
+msgid "The script converter ({}) is missing; it must be installed next to OpenCRT."
+msgstr "Prevodník skriptov ({}) chýba; musí byť nainštalovaný vedľa OpenCRT."

@@ -3242,3 +3242,72 @@ msgstr "Ainm úsáideora do {}:"
 
 msgid "Password for {} on {}:"
 msgstr "Focal faire do {} ar {}:"
+
+msgid "Download the new .flatpak from the release page and install it with flatpak install --user."
+msgstr "Íoslódáil an .flatpak nua ón leathanach eisiúna agus suiteáil é le flatpak install --user."
+
+msgid "SCP (SSH sessions)"
+msgstr "SCP (seisiúin SSH)"
+
+msgid "SCP"
+msgstr "SCP"
+
+msgid "Send SCP..."
+msgstr "Seol le SCP..."
+
+msgid "Receive SCP..."
+msgstr "Faigh le SCP..."
+
+msgid "Convert SecureCRT Scripts..."
+msgstr "Tiontaigh scripteanna SecureCRT..."
+
+msgid "Convert SecureCRT Scripts"
+msgstr "Tiontaigh scripteanna SecureCRT"
+
+msgid "Convert SecureCRT Scripts Folder"
+msgstr "Fillteán scripteanna SecureCRT le tiontú"
+
+msgid "Python scripts"
+msgstr "Scripteanna Python"
+
+msgid "Remote file path:"
+msgstr "Cosán comhaid iargúlta:"
+
+msgid "SCP requires a connected SSH2 session."
+msgstr "Teastaíonn seisiún SSH2 ceangailte le haghaidh SCP."
+
+msgid "An SCP transfer is already running in this tab."
+msgstr "Tá aistriú SCP ar siúl sa chluaisín seo cheana féin."
+
+msgid "SCP: sending..."
+msgstr "SCP: á sheoladh..."
+
+msgid "SCP: receiving..."
+msgstr "SCP: á fháil..."
+
+msgid "Files..."
+msgstr "Comhaid..."
+
+msgid "Folder..."
+msgstr "Fillteán..."
+
+msgid "Choose Python 3 (.py) SecureCRT scripts or a folder of scripts to convert to Rhai (.rhai)."
+msgstr "Roghnaigh scripteanna SecureCRT Python 3 (.py) nó fillteán scripteanna le tiontú go Rhai (.rhai)."
+
+msgid "No Python (.py) scripts were found."
+msgstr "Níor aimsíodh aon scripteanna Python (.py)."
+
+msgid "Converted {}."
+msgstr "Tiontaíodh {}."
+
+msgid "Converted with {} TODO item(s); fix them before running."
+msgstr "Tiontaithe le {} mír TODO; deisigh iad sula rithfidh tú é."
+
+msgid "Converted: {}, partial (TODO): {}, Python 2 refused: {}, errors: {}."
+msgstr "Tiontaithe: {}, páirteach (TODO): {}, diúltaithe Python 2: {}, earráidí: {}."
+
+msgid " Converted logon scripts: {}."
+msgstr " Scripteanna logála isteach tiontaithe: {}."
+
+msgid "The script converter ({}) is missing; it must be installed next to OpenCRT."
+msgstr "Tá an tiontaire scripteanna ({}) in easnamh; caithfear é a shuiteáil in aice le OpenCRT."

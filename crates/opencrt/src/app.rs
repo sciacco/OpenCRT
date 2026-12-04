@@ -123,7 +123,7 @@ const DIALOG_MASTER: i32 = 22;
 /// File > Auto Print collects at most this much output.
 const AUTO_PRINT_LIMIT: usize = 4 << 20;
 /// How dropped files are sent (Global Options > File Transfer); "" asks.
-const DROP_PROTOCOLS: [&str; 8] = ["", "zmodem", "xmodem", "ymodem", "kermit", "ascii", "binary", "sftp"];
+const DROP_PROTOCOLS: [&str; 9] = ["", "zmodem", "xmodem", "ymodem", "kermit", "ascii", "binary", "sftp", "scp"];
 
 /// Where a session connects; kept so it can be reconnected or cloned.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -746,6 +746,8 @@ struct Tab {
     pacer: Option<input::Pacer>,
     /// Transfer > Receive ASCII: host output copied into this file.
     capture: Option<(std::fs::File, PathBuf)>,
+    /// An in-flight SCP transfer running on this tab's SSH connection.
+    scp: Option<std::sync::mpsc::Receiver<crate::scp::Progress>>,
     /// File > Record Session: an asciicast recording of the output and resizes.
     cast: Option<(crate::cast::Recording, PathBuf)>,
     /// Input to send once connected (files dropped for a new SFTP tab).
@@ -767,6 +769,8 @@ struct Tab {
     anti_idle: Option<(Vec<u8>, Duration)>,
     /// Last input sent (or connect), for anti-idle.
     last_input: Instant,
+    /// Number of user keystrokes sent to this tab (for `Screen.WaitForKey`).
+    key_presses: u64,
 }
 
 /// Automatic reconnect: attempts, and the wait before attempt n (n times this).
@@ -897,6 +901,7 @@ impl Tab {
             received_total: 0,
             pacer: None,
             capture: None,
+            scp: None,
             cast: None,
             on_connect: Vec::new(),
             media: Default::default(),
@@ -908,6 +913,7 @@ impl Tab {
             log_raw: false,
             anti_idle: None,
             last_input: Instant::now(),
+            key_presses: 0,
         }
     }
 
@@ -1149,6 +1155,61 @@ impl Tab {
             ("kermit", false) => {
                 let (receiver, start) = kermit::Receiver::new(self.download_dir.clone(), now);
                 (Transfer::KReceive(receiver), start, tr!("Kermit: receiving into {}...", self.download_dir.display()))
+            }
+            ("ascii", true) => {
+                let path = file()?;
+                let text = std::fs::read_to_string(&path).map_err(|e| unreadable(&path, e))?;
+                let mut bytes = Vec::with_capacity(text.len());
+                for line in text.lines() {
+                    bytes.extend_from_slice(line.as_bytes());
+                    bytes.push(b'\r');
+                }
+                self.send(bytes);
+                return Ok(());
+            }
+            ("binary", true) => {
+                let path = file()?;
+                let bytes = std::fs::read(&path).map_err(|e| unreadable(&path, e))?;
+                self.send(bytes);
+                return Ok(());
+            }
+            ("ascii", false) => {
+                let path = file()?;
+                let f = std::fs::File::create(&path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
+                self.capture = Some((f, path));
+                return Ok(());
+            }
+            ("scp", true) => {
+                let path = file()?;
+                let shared = self.link.as_ref().and_then(|l| l.upgrade()).filter(|s| !s.is_closed());
+                let (Some(shared), Protocol::Ssh2) = (shared, self.target.protocol) else {
+                    return Err("SCP requires a connected SSH2 session".into());
+                };
+                if self.scp.is_some() {
+                    return Err("an SCP transfer is already running".into());
+                }
+                let remote = self.terminal.cwd.clone().unwrap_or_else(|| ".".into());
+                self.scp = Some(crate::scp::run_shared(shared, crate::scp::Job::Upload { files: vec![path], remote, recursive: false }));
+                self.status = tr!("SCP: sending...");
+                self.dirty = true;
+                return Ok(());
+            }
+            ("scp", false) => {
+                let remote = file()?.to_string_lossy().into_owned();
+                let shared = self.link.as_ref().and_then(|l| l.upgrade()).filter(|s| !s.is_closed());
+                let (Some(shared), Protocol::Ssh2) = (shared, self.target.protocol) else {
+                    return Err("SCP requires a connected SSH2 session".into());
+                };
+                if self.scp.is_some() {
+                    return Err("an SCP transfer is already running".into());
+                }
+                self.scp = Some(crate::scp::run_shared(
+                    shared,
+                    crate::scp::Job::Download { remote, local: self.download_dir.clone(), recursive: false },
+                ));
+                self.status = tr!("SCP: receiving...");
+                self.dirty = true;
+                return Ok(());
             }
             _ => return Err(format!("unknown protocol \"{how}\"")),
         };
@@ -1418,6 +1479,31 @@ impl Tab {
 
     /// Apply pending SSH events.
     fn poll(&mut self) {
+        if let Some(rx) = &self.scp {
+            let mut finished = false;
+            while let Ok(progress) = rx.try_recv() {
+                self.dirty = true;
+                match progress {
+                    crate::scp::Progress::Status(msg) => self.status = msg,
+                    crate::scp::Progress::Done(res) => {
+                        let ok = res.is_ok();
+                        self.status = match res {
+                            Ok(msg) | Err(msg) => msg,
+                        };
+                        match self.transfer_waiter.take() {
+                            Some(waiter) => {
+                                let _ = waiter.send(ok);
+                            }
+                            None => self.transfer_outcome = Some(ok),
+                        }
+                        finished = true;
+                    }
+                }
+            }
+            if finished {
+                self.scp = None;
+            }
+        }
         if let Some(rx) = &self.pre_connect {
             let outcome = match rx.try_recv() {
                 Ok(result) => Some(result),
@@ -1764,6 +1850,8 @@ struct App {
     renaming_tab: Option<usize>,
     /// The name dialog is asking for a snapshot's name.
     naming_snapshot: bool,
+    /// The name dialog is asking for a remote SCP path to download.
+    naming_scp: bool,
     /// A menu command to run once the master password has been entered.
     after_unlock: Option<&'static str>,
     /// Secrets the user asked to save, waiting for the master password.
@@ -2071,6 +2159,7 @@ impl App {
             editing_button: None,
             renaming_tab: None,
             naming_snapshot: false,
+            naming_scp: false,
             after_unlock: None,
             secrets_waiting: Vec::new(),
             remove_warned: false,
@@ -2644,6 +2733,7 @@ impl App {
             "zmodem-upload" => self.zmodem_upload(),
             "run-script" => self.run_script_file(),
             "script-editor" => self.script_editor("show", ui),
+            "convert-scripts" => self.ask_convert_scripts(ui),
             "font-larger" => self.zoom(1.0),
             "font-smaller" => self.zoom(-1.0),
             "record-script" => self.toggle_recording(),
@@ -2655,6 +2745,14 @@ impl App {
             "ymodem-receive" => self.transfer("ymodem", false, None),
             "kermit-send" => self.transfer("kermit", true, None),
             "kermit-receive" => self.transfer("kermit", false, None),
+            "scp-send" => self.scp_send(None),
+            "scp-receive" => {
+                self.naming_scp = true;
+                ui.set_name_title("Receive SCP".into());
+                ui.set_name_label(tr!("Remote file path:").into());
+                ui.set_name_value(SharedString::new());
+                ui.set_dialog(DIALOG_NAME);
+            }
             "send-break" => match self.tabs.get(self.active) {
                 Some(tab) if tab.state == State::Connected && matches!(tab.target.protocol, Protocol::Serial | Protocol::Telnet) => {
                     if let Some(ssh) = tab.ssh.as_ref() {
@@ -3157,6 +3255,7 @@ impl App {
                     recorder.input(&bytes);
                 }
                 tab.last_input = Instant::now();
+                tab.key_presses = tab.key_presses.wrapping_add(1);
                 tab.send(tab.codec.as_ref().map_or_else(|| bytes.clone(), |c| c.encode(&bytes)));
                 tab.terminal.scroll(Scroll::Bottom);
                 tab.dirty = true;
@@ -5136,6 +5235,15 @@ impl App {
             ui.invoke_focus_terminal();
             return;
         }
+        if std::mem::take(&mut self.naming_scp) {
+            let remote = ui.get_name_value().trim().to_string();
+            ui.set_dialog(DIALOG_NONE);
+            ui.invoke_focus_terminal();
+            if ok && !remote.is_empty() {
+                self.scp_receive(remote);
+            }
+            return;
+        }
         if let Some(index) = self.renaming_tab.take() {
             if ok && let Some(tab) = self.tabs.get_mut(index) {
                 // An empty name goes back to the automatic title.
@@ -5514,7 +5622,7 @@ impl App {
             Request::Screen(reply) => {
                 let ((cols, rows), (row, col)) = (tab.terminal.size(), tab.terminal.cursor_position());
                 let selection = tab.terminal.selection_text().unwrap_or_default();
-                let _ = reply.send(ScreenInfo { text: tab.terminal.screen_text(), rows, cols, row, col, selection });
+                let _ = reply.send(ScreenInfo { text: tab.terminal.screen_text(), rows, cols, row, col, selection, key_presses: tab.key_presses });
             }
             Request::Status(text) => {
                 tab.status = text;
@@ -5527,7 +5635,7 @@ impl App {
                 let _ = reply.send(tab.start_transfer(&protocol.to_lowercase(), send, file));
             }
             Request::WaitTransfer(reply) => match tab.transfer_outcome.take() {
-                Some(ok) if tab.transfer.is_none() => {
+                Some(ok) if tab.transfer.is_none() && tab.scp.is_none() => {
                     let _ = reply.send(ok);
                 }
                 _ => tab.transfer_waiter = Some(reply),
@@ -5558,9 +5666,145 @@ impl App {
                 let picked = if save { dialog.save_file() } else { dialog.pick_file() };
                 let _ = reply.send(picked.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
             }
-            Request::Clear => {
-                tab.terminal.feed(b"\x1b[H\x1b[2J");
+            Request::Clear(scrollback) => {
+                tab.terminal.feed(if scrollback { b"\x1b[3J\x1b[H\x1b[2J" } else { b"\x1b[H\x1b[2J" });
                 tab.dirty = true;
+            }
+            Request::SendSpecial(name) => match name.to_ascii_uppercase().as_str() {
+                "TN_BREAK" | "SSH_BREAK" | "SEND_BREAK" | "MENU_SEND_BREAK" => {
+                    if let Some(ssh) = tab.ssh.as_ref() {
+                        ssh.send_break();
+                    }
+                }
+                "MENU_CLEAR_SCREEN" => {
+                    tab.terminal.feed(b"\x1b[H\x1b[2J");
+                    tab.dirty = true;
+                }
+                "MENU_CLEAR_SCREEN_AND_SCROLLBACK" => {
+                    tab.terminal.feed(b"\x1b[3J\x1b[H\x1b[2J");
+                    tab.dirty = true;
+                }
+                "MENU_DISCONNECT" => tab.disconnect(&tr!("Disconnected by the script.")),
+                "MENU_RECONNECT" if tab.state == State::Closed => tab.reconnect(),
+                "MENU_SELECT_ALL" => {
+                    tab.terminal.select_all();
+                    tab.dirty = true;
+                }
+                "MENU_COPY" => {
+                    if let Some(text) = tab.terminal.selection_text()
+                        && let Some(cb) = self.clipboard.as_mut()
+                    {
+                        let _ = cb.set_text(text);
+                    }
+                }
+                "MENU_PASTE" => {
+                    if let Some(text) = self.clipboard.as_mut().and_then(|c| c.get_text().ok()) {
+                        self.tabs[j].send(text.into_bytes());
+                    }
+                }
+                "MENU_LOG_SESSION" => {
+                    self.select(j);
+                    self.toggle_log();
+                }
+                _ => {}
+            },
+            Request::SetCaption(caption) => {
+                tab.custom_title = (!caption.is_empty()).then_some(caption);
+                tab.dirty = true;
+            }
+            Request::Close => {
+                self.remove_tab(j, ui);
+                return j != i;
+            }
+            Request::CloneTab(reply) => {
+                let target = self.tabs[j].target.clone();
+                let session = self.tabs[j].session.as_ref().and_then(|p| self.store.sessions.iter().find(|s| s.path() == *p)).cloned();
+                let via = self.tabs[j].link.as_ref().and_then(|l| l.upgrade()).filter(|s| !s.is_closed());
+                let cipher = via.as_ref().map(|_| self.tabs[j].cipher.clone());
+                let target = if via.is_some() { Target { forwards: Vec::new(), ..target } } else { target };
+                self.open_tab_via(target, session.as_ref(), via);
+                let id = self.tabs.last_mut().map(|new| {
+                    if let Some(cipher) = cipher {
+                        new.cipher = cipher;
+                    }
+                    new.id
+                });
+                let _ = reply.send(id);
+            }
+            Request::ConnectSftp(reply) => {
+                if self.tabs[j].target.protocol != Protocol::Ssh2 {
+                    let _ = reply.send(None);
+                } else {
+                    let target = Target { sftp: true, files: false, ..self.tabs[j].target.clone() };
+                    let via = self.tabs[j].link.as_ref().and_then(|l| l.upgrade()).filter(|s| !s.is_closed());
+                    let color = self.tabs[j].color.clone();
+                    let cipher = via.as_ref().map(|_| self.tabs[j].cipher.clone());
+                    self.open_tab_via(target, None, via);
+                    let id = self.tabs.last_mut().map(|new| {
+                        new.color = color;
+                        new.cipher = cipher.unwrap_or_default();
+                        new.id
+                    });
+                    let _ = reply.send(id);
+                }
+            }
+            Request::SessionInfo(reply) => {
+                let _ = reply.send(rhaiscript::SessionInfo {
+                    remote_address: tab.target.host.clone(),
+                    remote_port: tab.target.port,
+                    local_address: String::new(),
+                    username: tab.target.user.clone(),
+                    path: tab.session.clone().unwrap_or_default(),
+                    log_file: tab.log_path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+                    logging: tab.log.is_some(),
+                    locked: tab.lock.is_some(),
+                });
+            }
+            Request::SetLogFile(path) => {
+                tab.log_path = (!path.is_empty()).then(|| PathBuf::from(config::expand_env(&path)));
+                tab.log_template = None;
+            }
+            Request::Log { enable, append, raw, use_session_options, reply } => {
+                if !enable {
+                    tab.log = None;
+                    tab.dirty = true;
+                    let _ = reply.send(Ok(()));
+                } else if use_session_options {
+                    tab.open_log(chrono::Local::now().naive_local());
+                    tab.dirty = true;
+                    let _ = reply.send(if tab.log.is_some() { Ok(()) } else { Err("session has no log file configured".into()) });
+                } else if let Some(path) = tab.log_path.clone() {
+                    if !append {
+                        let _ = std::fs::File::create(&path);
+                    }
+                    let res = SessionLog::open(&path, tab.log_timestamps, raw || tab.log_raw)
+                        .map(|log| {
+                            tab.log = Some(log);
+                            tab.dirty = true;
+                        })
+                        .map_err(|e| format!("cannot open log file {}: {e}", path.display()));
+                    let _ = reply.send(res);
+                } else {
+                    let _ = reply.send(Err("set Session.LogFileName before calling Session.Log(true)".into()));
+                }
+            }
+            Request::Lock { password, hide, lock, reply } => {
+                let ok = if lock {
+                    if password.is_empty() {
+                        false
+                    } else {
+                        tab.lock = Some((Secret(password), hide));
+                        tab.dirty = true;
+                        true
+                    }
+                } else if tab.lock.as_ref().is_some_and(|(s, _)| s.0 == password) {
+                    tab.lock = None;
+                    tab.dirty = true;
+                    true
+                } else {
+                    false
+                };
+                let _ = reply.send(ok);
             }
             Request::SessionConfig { path, reply } => {
                 let found = match path.as_deref().or(tab.session.as_deref()) {
@@ -5572,6 +5816,67 @@ impl App {
             }
             Request::SaveSession { path, session, reply } => {
                 let _ = reply.send(self.save_script_session(&path, *session));
+            }
+            Request::GlobalConfig(reply) => {
+                let _ = reply.send(Box::new(self.options.clone()));
+            }
+            Request::SaveGlobalConfig { options, reply } => {
+                self.options = *options;
+                ui.set_show_toolbar(self.options.show_toolbar);
+                ui.set_show_statusbar(self.options.show_statusbar);
+                ui.set_show_button_bar(self.options.show_button_bar);
+                ui.set_command_window(self.options.show_command_window);
+                ui.set_sessions_open(self.options.session_manager_open);
+                ui.set_commands_open(self.options.command_manager_open && !self.options.session_manager_open);
+                ui.set_paste_on_right(self.options.paste_on_right_click);
+                self.save_options();
+                let _ = reply.send(Ok(()));
+            }
+            Request::CommandWindow(op) => match op {
+                rhaiscript::CommandWindowOp::Get(reply) => {
+                    let _ = reply.send(rhaiscript::CommandWindowInfo {
+                        text: ui.get_cw_text().to_string(),
+                        visible: ui.get_command_window(),
+                        send_to_all: ui.get_cw_target() == 1,
+                        send_immediately: ui.get_cw_immediate(),
+                    });
+                }
+                rhaiscript::CommandWindowOp::SetText(text) => ui.set_cw_text(text.into()),
+                rhaiscript::CommandWindowOp::SetVisible(on) => ui.set_command_window(on),
+                rhaiscript::CommandWindowOp::SetSendToAll(on) => ui.set_cw_target(if on { 1 } else { 0 }),
+                rhaiscript::CommandWindowOp::SetSendCharsImmediately(on) => ui.set_cw_immediate(on),
+                rhaiscript::CommandWindowOp::Send => {
+                    let text = ui.get_cw_text().to_string();
+                    let bytes = if ui.get_cw_immediate() { b"\r".to_vec() } else { format!("{text}\r").into_bytes() };
+                    self.send_to(ui.get_cw_target(), bytes);
+                    ui.set_cw_text(SharedString::new());
+                }
+            },
+            Request::WindowInfo(reply) => {
+                let w = ui.window();
+                let state = if w.is_minimized() {
+                    2
+                } else if w.is_maximized() {
+                    3
+                } else {
+                    1
+                };
+                let _ = reply.send(rhaiscript::WindowInfo { active: true, state });
+            }
+            Request::WindowShow(state) => {
+                let w = ui.window();
+                match state {
+                    2 => w.set_minimized(true),
+                    3 => {
+                        w.set_minimized(false);
+                        w.set_maximized(true);
+                    }
+                    1 => {
+                        w.set_minimized(false);
+                        w.set_maximized(false);
+                    }
+                    _ => {}
+                }
             }
             Request::Quit => {
                 if self.may_exit(ui) {
@@ -5679,6 +5984,25 @@ impl App {
                 ui.set_dialog(DIALOG_NONE);
                 if ok {
                     self.convert_key(path, Some(value), ui);
+                }
+                return;
+            }
+            Some(ScriptAnswer::ConvertScripts) => {
+                ui.set_dialog(DIALOG_NONE);
+                if choice == 0 {
+                    if let Some(paths) = scripts_dialog()
+                        .set_title(tr!("Convert SecureCRT Scripts"))
+                        .add_filter(tr!("Python scripts"), &["py"])
+                        .pick_files()
+                    {
+                        self.convert_scripts(&paths, ui);
+                    }
+                } else if choice == 1
+                    && let Some(folder) = scripts_dialog().set_title(tr!("Convert SecureCRT Scripts Folder")).pick_folder()
+                {
+                    self.convert_scripts(&[folder], ui);
+                } else {
+                    ui.invoke_focus_terminal();
                 }
                 return;
             }
@@ -6883,10 +7207,11 @@ impl App {
         let Some(picked) = dialog.pick_folder() else {
             return;
         };
-        let (root, found, not_imported, passwords) = match sessions::scan_securecrt(&picked) {
+        let (root, mut found, not_imported, passwords) = match sessions::scan_securecrt(&picked) {
             Ok(scan) => scan,
             Err(e) => return self.notify(e),
         };
+        let converted_scripts = convert_imported_logon_scripts(&mut found.sessions);
         let (added, skipped) = sessions::merge(&mut self.store, found);
         self.expanded.insert("SecureCRT".into());
         self.save_store();
@@ -6917,6 +7242,9 @@ impl App {
             self.renderer.set_keywords(&self.options.keywords);
             self.shown_bar = None;
             self.save_options();
+        }
+        if converted_scripts > 0 {
+            extras += &tr!(" Converted logon scripts: {}.", converted_scripts);
         }
         self.notify(tr!("Imported {} sessions from {}{}{}.{}", added, root.display(), existed, other, extras));
         // Saved passwords of sessions that have no credential yet: ask for SecureCRT's passphrase.
@@ -7013,6 +7341,7 @@ impl App {
             };
             if wanted && tab.state == State::Connected && tab.lock.is_none() {
                 tab.last_input = Instant::now();
+                tab.key_presses = tab.key_presses.wrapping_add(1);
                 tab.send(tab.codec.as_ref().map_or_else(|| bytes.clone(), |c| c.encode(&bytes)));
                 tab.terminal.scroll(Scroll::Bottom);
                 tab.dirty = true;
@@ -7208,6 +7537,62 @@ impl App {
         ui.set_dialog(DIALOG_SCRIPT_EDITOR);
     }
 
+    /// Script > Convert SecureCRT Scripts: choose Python 3 files or a folder.
+    fn ask_convert_scripts(&mut self, ui: &MainWindow) {
+        let buttons = vec![tr!("Files..."), tr!("Folder..."), tr!("Cancel")];
+        ui.set_script_buttons(ModelRc::new(VecModel::from(buttons.into_iter().map(SharedString::from).collect::<Vec<_>>())));
+        ui.set_script_title(tr!("Convert SecureCRT Scripts").into());
+        ui.set_script_text(tr!("Choose Python 3 (.py) SecureCRT scripts or a folder of scripts to convert to Rhai (.rhai).").into());
+        ui.set_script_input(false);
+        ui.set_script_secret(false);
+        ui.set_script_value(SharedString::new());
+        self.script_dialog = Some(ScriptAnswer::ConvertScripts);
+        ui.set_dialog(DIALOG_SCRIPT);
+    }
+
+    /// Run `opencrt-convert --json` on `paths`, opening single-file results in
+    /// the Script Editor and showing a summary report for multi-file runs.
+    fn convert_scripts(&mut self, paths: &[PathBuf], ui: &MainWindow) {
+        let report = match run_converter(paths, None) {
+            Ok(report) => report,
+            Err(e) => {
+                return show_script_dialog(ui, &tr!("Convert SecureCRT Scripts"), &e, None, false);
+            }
+        };
+        if report.files.is_empty() {
+            return show_script_dialog(ui, &tr!("Convert SecureCRT Scripts"), &tr!("No Python (.py) scripts were found."), None, false);
+        }
+        if report.files.len() == 1 {
+            let file = &report.files[0];
+            if let Some(out) = &file.output {
+                let out_path = PathBuf::from(out);
+                match read_script(&out_path) {
+                    Ok(source) => {
+                        ui.set_se_text(source.into());
+                        self.script_file = Some(out_path.clone());
+                        let name = file_name(&out_path);
+                        let msg = if file.todos.is_empty() {
+                            tr!("Converted {}.", out_path.display())
+                        } else {
+                            tr!("Converted with {} TODO item(s); fix them before running.", file.todos.len())
+                        };
+                        ui.set_se_title(format!("Script Editor - {name}").into());
+                        ui.set_se_message(msg.into());
+                        ui.set_dialog(DIALOG_SCRIPT_EDITOR);
+                        return;
+                    }
+                    Err(e) => {
+                        return show_script_dialog(ui, &tr!("Convert SecureCRT Scripts"), &tr!("Cannot open {}: {}", out_path.display(), e), None, false);
+                    }
+                }
+            }
+            let err = file.error.as_deref().unwrap_or("Conversion failed.");
+            return show_script_dialog(ui, &tr!("Convert SecureCRT Scripts"), err, None, false);
+        }
+        let summary = format_convert_report(&report);
+        show_script_dialog(ui, &tr!("Convert SecureCRT Scripts"), &summary, None, false);
+    }
+
     /// Script > Start Recording / Stop Recording: the stopped recording is
     /// saved as a script file.
     fn toggle_recording(&mut self) {
@@ -7218,15 +7603,16 @@ impl App {
             tab.recorder = Some(script::Recorder::default());
             return self.notify(tr!("Recording: lines you type are added to a script until Script > Stop Recording."));
         };
-        let script = recorder.finish();
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = scripts_dialog()
             .set_title("Save Recorded Script")
             .add_filter(tr!("Rhai scripts"), &["rhai"])
+            .add_filter(tr!("Python scripts"), &["py"])
             .set_file_name("recorded.rhai")
             .save_file()
         else {
             return self.notify(tr!("Recording discarded."));
         };
+        let script = if is_python(&path) { recorder.finish_python() } else { recorder.finish() };
         match std::fs::write(&path, script) {
             Ok(()) => self.notify(tr!("Script saved to {}.", path.display())),
             Err(e) => self.notify(tr!("Cannot save {}: {}", path.display(), e)),
@@ -7258,7 +7644,7 @@ impl App {
         self.dropped.push(path.to_path_buf());
         match self.options.drop_protocol.clone().as_str() {
             "" => {}
-            "sftp" if !ssh => {}
+            "sftp" | "scp" if !ssh => {}
             how => return self.send_dropped(how),
         }
         let names: Vec<String> = self.dropped.iter().map(|p| file_name(p)).collect();
@@ -7268,13 +7654,16 @@ impl App {
         ui.set_dialog(DIALOG_DROP);
     }
 
-    /// Send the dropped files by `how` (a DROP_PROTOCOLS name). Only SFTP takes
-    /// several at once; the others send the first.
+    /// Send the dropped files by `how` (a DROP_PROTOCOLS name). Only SFTP and
+    /// SCP take several at once; the others send the first.
     fn send_dropped(&mut self, how: &str) {
         let files = std::mem::take(&mut self.dropped);
         let Some(first) = files.first().cloned() else { return };
         if how == "sftp" {
             return self.sftp_put(&files);
+        }
+        if how == "scp" {
+            return self.scp_send(Some(files));
         }
         if files.len() > 1 {
             self.notify(tr!("Only {} is sent: this protocol takes one file at a time.", file_name(&first)));
@@ -7291,6 +7680,49 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Upload files over SCP on the active SSH2 tab's connection.
+    fn scp_send(&mut self, files: Option<Vec<PathBuf>>) {
+        let Some(tab) = self.tabs.get(self.active) else { return };
+        let shared = tab.link.as_ref().and_then(|l| l.upgrade()).filter(|s| !s.is_closed());
+        let (Some(shared), Protocol::Ssh2) = (shared, tab.target.protocol) else {
+            return self.notify(tr!("SCP requires a connected SSH2 session."));
+        };
+        if tab.scp.is_some() {
+            return self.notify(tr!("An SCP transfer is already running in this tab."));
+        }
+        let files = match files {
+            Some(list) => list,
+            None => match rfd::FileDialog::new().set_title("Send Files with SCP").pick_files() {
+                Some(list) if !list.is_empty() => list,
+                _ => return,
+            },
+        };
+        let remote = tab.terminal.cwd.clone().unwrap_or_else(|| ".".into());
+        let job = crate::scp::Job::Upload { files, remote, recursive: false };
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            tab.status = tr!("SCP: sending...");
+            tab.scp = Some(crate::scp::run_shared(shared, job));
+            tab.dirty = true;
+        }
+    }
+
+    /// Download `remote` over SCP into the active tab's download folder.
+    fn scp_receive(&mut self, remote: String) {
+        let Some(tab) = self.tabs.get_mut(self.active) else { return };
+        let shared = tab.link.as_ref().and_then(|l| l.upgrade()).filter(|s| !s.is_closed());
+        let (Some(shared), Protocol::Ssh2) = (shared, tab.target.protocol) else {
+            return self.notify(tr!("SCP requires a connected SSH2 session."));
+        };
+        if tab.scp.is_some() {
+            return self.notify(tr!("An SCP transfer is already running in this tab."));
+        }
+        let local = tab.download_dir.clone();
+        let job = crate::scp::Job::Download { remote, local, recursive: false };
+        tab.status = tr!("SCP: receiving...");
+        tab.scp = Some(crate::scp::run_shared(shared, job));
+        tab.dirty = true;
     }
 
     /// Put `files` through an SFTP tab on the active session's host: one already
@@ -8310,6 +8742,8 @@ enum ScriptAnswer {
     AgentPassphrase(String),
     /// The passphrase of a key being converted to OpenSSH format.
     ConvertPassphrase(PathBuf),
+    /// Script > Convert SecureCRT Scripts: 0 = files, 1 = folder.
+    ConvertScripts,
     /// A password for locking or unlocking tabs.
     Lock(Vec<u64>, LockStep),
 }
@@ -9015,6 +9449,145 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// JSON report printed by `opencrt-convert --json`.
+#[derive(serde::Deserialize)]
+struct ConvertTodo {
+    line: usize,
+    message: String,
+}
+
+#[derive(serde::Deserialize)]
+struct ConvertFileReport {
+    input: String,
+    output: Option<String>,
+    status: String,
+    #[serde(default)]
+    todos: Vec<ConvertTodo>,
+    error: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct ConvertReport {
+    converted: usize,
+    partial: usize,
+    python2: usize,
+    errors: usize,
+    files: Vec<ConvertFileReport>,
+}
+
+/// Locate the `opencrt-convert` binary next to OpenCRT itself.
+fn convert_helper_path() -> Result<PathBuf, String> {
+    let name = if cfg!(windows) { "opencrt-convert.exe" } else { "opencrt-convert" };
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let path = exe.parent().map(|d| d.join(name)).unwrap_or_else(|| PathBuf::from(name));
+    if !path.is_file() {
+        return Err(tr!("The script converter ({}) is missing; it must be installed next to OpenCRT.", path.display()));
+    }
+    Ok(path)
+}
+
+/// Invoke `opencrt-convert --json` on `paths` (optionally writing into `out_dir`).
+fn run_converter(paths: &[PathBuf], out_dir: Option<&std::path::Path>) -> Result<ConvertReport, String> {
+    let helper = convert_helper_path()?;
+    let mut cmd = std::process::Command::new(&helper);
+    cmd.arg("--json");
+    if let Some(dir) = out_dir {
+        cmd.arg("-o").arg(dir);
+    }
+    for p in paths {
+        cmd.arg(p);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().map_err(|e| tr!("Cannot run {}: {}", helper.display(), e))?;
+    if out.stdout.is_empty() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if stderr.is_empty() { tr!("Cannot run {}: {}", helper.display(), out.status) } else { stderr });
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("Invalid converter output: {e}"))
+}
+
+/// Format a multi-file conversion report for the script dialog.
+fn format_convert_report(report: &ConvertReport) -> String {
+    let mut lines = vec![tr!("Converted: {}, partial (TODO): {}, Python 2 refused: {}, errors: {}.", report.converted, report.partial, report.python2, report.errors)];
+    let mut shown = 0usize;
+    let mut omitted = 0usize;
+    for f in &report.files {
+        if f.status == "converted" {
+            continue;
+        }
+        if shown >= 15 {
+            omitted += 1;
+            continue;
+        }
+        shown += 1;
+        let name = std::path::Path::new(&f.input)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| f.input.clone());
+        match f.status.as_str() {
+            "partial" => {
+                let first = f.todos.first().map(|t| format!(" (line {}: {})", t.line, t.message)).unwrap_or_default();
+                lines.push(format!("• {name}: {} TODO{first}", f.todos.len()));
+            }
+            "python2" => {
+                lines.push(format!("• {name}: {}", f.error.as_deref().unwrap_or("Python 2")));
+            }
+            _ => {
+                lines.push(format!("• {name}: {}", f.error.as_deref().unwrap_or("error")));
+            }
+        }
+    }
+    if omitted > 0 {
+        lines.push(format!("… and {omitted} more."));
+    }
+    lines.join("\n")
+}
+
+/// Convert any existing `.py` logon scripts referenced by imported SecureCRT
+/// sessions into OpenCRT's scripts folder and update the sessions to point at
+/// the generated `.rhai` files.
+fn convert_imported_logon_scripts(sessions: &mut [Session]) -> usize {
+    let mut unique: Vec<PathBuf> = Vec::new();
+    for s in sessions.iter() {
+        let p = PathBuf::from(&s.logon_script);
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("py"))
+            && p.is_file()
+            && !unique.contains(&p)
+        {
+            unique.push(p);
+        }
+    }
+    if unique.is_empty() {
+        return 0;
+    }
+    let out_dir = config::scripts_dir().filter(|d| std::fs::create_dir_all(d).is_ok());
+    let Ok(report) = run_converter(&unique, out_dir.as_deref()) else {
+        return 0;
+    };
+    let mut mapped: std::collections::HashMap<PathBuf, PathBuf> = std::collections::HashMap::new();
+    for f in report.files {
+        if let Some(out) = f.output {
+            mapped.insert(PathBuf::from(f.input), PathBuf::from(out));
+        }
+    }
+    let mut converted = 0usize;
+    for s in sessions.iter_mut() {
+        let src = PathBuf::from(&s.logon_script);
+        if let Some(dst) = mapped.get(&src) {
+            s.logon_script = out_dir
+                .as_deref()
+                .and_then(|dir| config::in_folder(dst, dir))
+                .unwrap_or_else(|| dst.display().to_string());
+            converted += 1;
+        }
+    }
+    converted
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -9578,5 +10151,26 @@ mod tests {
         let serial = |port: &str| Target { protocol: Protocol::Serial, serial_port: port.into(), ..Default::default() };
         assert_eq!(serial("/dev/ttyUSB0").name_base(), "ttyUSB0");
         assert_eq!(serial("COM3").name_base(), "COM3");
+    }
+
+    #[test]
+    fn convert_report_parses_and_formats() {
+        let json = r#"{
+            "converted": 2,
+            "partial": 1,
+            "python2": 1,
+            "errors": 0,
+            "files": [
+                {"input": "/tmp/a.py", "output": "/tmp/a.rhai", "status": "converted"},
+                {"input": "/tmp/b.py", "output": "/tmp/b.rhai", "status": "partial", "todos": [{"line": 4, "message": "class Foo"}]},
+                {"input": "/tmp/c.py", "status": "python2", "error": "Python 2 script"}
+            ]
+        }"#;
+        let report: ConvertReport = serde_json::from_str(json).unwrap();
+        let text = format_convert_report(&report);
+        assert!(text.contains("b.py"), "{text}");
+        assert!(text.contains("line 4"), "{text}");
+        assert!(text.contains("c.py"), "{text}");
+        assert!(!text.contains("a.py"), "clean files stay quiet in summary: {text}");
     }
 }

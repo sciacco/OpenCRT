@@ -1,3 +1,6 @@
+[![Downloads](https://img.shields.io/github/downloads/KimP0ssible-no/OpenCRT/total?label=downloads)](https://github.com/KimP0ssible-no/OpenCRT/releases)
+[![Stars](https://img.shields.io/github/stars/KimP0ssible-no/OpenCRT?style=flat)](https://github.com/KimP0ssible-no/OpenCRT/stargazers)
+
 # OpenCRT
 
 A tabbed terminal client for Windows, macOS and Linux, modelled on the look and
@@ -119,7 +122,7 @@ Automate the boring parts:
 - Run [Rhai](https://rhai.rs) scripts (`.rhai`, see Scripting below),
   SecureCRT Python scripts (`.py`) and simple `wait` / `send` / `sleep` /
   `timeout` scripts from Script > Run or as a session's logon script.
-- Script > Start Recording writes a Rhai script from what you type.
+- Script > Start Recording writes a Rhai or Python script from what you type.
   Passwords are asked for when it runs.
 - Scripts in the `scripts` folder of the settings folder (where Script > Run
   starts) go wherever Settings Sync takes your settings. A logon script in
@@ -217,7 +220,8 @@ OpenCRT figure adds the window (39.1 MB) and its Remote Desktop helper
 ### Runs where you work
 Windows 10 and 11 (setup, MSI for Group Policy, or a portable zip for a USB
 stick), macOS on Apple silicon and Intel, Debian and Ubuntu, RHEL, Rocky,
-Alma, Fedora and SUSE, and Arch Linux. OpenCRT is free and open source.
+Alma, Fedora and SUSE, and Arch Linux, on x86_64 and on ARM64 (an AppImage
+and a Flatpak for any other Linux). OpenCRT is free and open source.
 
 ## A clean-room implementation
 OpenCRT is an independent project. It is not affiliated with, endorsed by or
@@ -236,14 +240,26 @@ files are signed as the [Code signing policy](#code-signing-policy) describes):
 | Platform | Package |
 | --- | --- |
 | Windows 10/11 (x64) | `opencrt-<version>-x64-setup.exe`, or the `.msi` for unattended and Group Policy installs |
-| Windows, portable (x64) | `opencrt-<version>-x64-portable.zip`: unpack anywhere (a USB stick), nothing installed |
+| Windows 11 (ARM64) | `opencrt-<version>-arm64-setup.exe`, or the `aarch64` `.msi` |
+| Windows, portable | `opencrt-<version>-x64-portable.zip` or `-arm64-portable.zip`: unpack anywhere (a USB stick), nothing installed |
 | macOS (Apple silicon and Intel) | `OpenCRT.dmg` |
-| Debian / Ubuntu | `opencrt_<version>-1_amd64.deb` |
-| RHEL / Rocky / Alma / Fedora / SUSE | `opencrt-<version>-1.x86_64.rpm` |
-| Arch Linux | `opencrt-<version>-1-x86_64.pkg.tar.zst` |
+| Debian / Ubuntu | `opencrt_<version>-1_amd64.deb`, ARM64: `opencrt_<version>-1_arm64.deb` |
+| RHEL / Rocky / Alma / Fedora / SUSE | `opencrt-<version>-1.x86_64.rpm`, ARM64: `opencrt-<version>-1.aarch64.rpm` |
+| Arch Linux (x86_64) | `opencrt-<version>-1-x86_64.pkg.tar.zst` |
+| Other Linux | `OpenCRT-<version>-x86_64.AppImage`, ARM64: `OpenCRT-<version>-aarch64.AppImage` |
+| Flatpak (any Linux, also Fedora Silverblue and SteamOS) | `OpenCRT-<version>-x86_64.flatpak`, ARM64: `OpenCRT-<version>-aarch64.flatpak` |
 
 The Linux packages need glibc 2.28 (RHEL 8, Debian 10, Ubuntu 20.04 and
-newer), fontconfig and the C++ runtime, which every desktop system has. `SHA256SUMS` lists the checksum of every file.
+newer), fontconfig and the C++ runtime, which every desktop system has. The
+AppImage needs the same and nothing installed: make it executable
+(`chmod +x`) and run it. It does not update itself: download the new one from
+the release page. `SHA256SUMS` lists the checksum of every file.
+
+Install the Flatpak with `flatpak install --user OpenCRT-<version>-x86_64.flatpak`
+(the freedesktop runtime comes from Flathub). It does not update itself
+either: install the new file over it. Local shell tabs run on the host
+system, outside the sandbox. The Flatpak keeps its settings in
+`~/.var/app/org.opencrt.OpenCRT`, apart from a packaged OpenCRT.
 
 The portable zip carries a `portable.txt` beside `opencrt.exe`: while it is
 there, OpenCRT keeps its settings, sessions and host keys in a `settings`
@@ -388,7 +404,8 @@ with the shell).
 ocrt ssh me@router1                 # log in (host keys and passwords are asked for on the terminal)
 ocrt ssh -p 2222 me@web1 uptime     # run a command
 ocrt sftp me@web1                   # interactive SFTP (type help); -b file runs a batch, stopping at the first error
-ocrt cp me@web1:/var/log/syslog .   # copy a file either way
+ocrt cp me@web1:/var/log/syslog .   # copy a file either way (SFTP, falling back to SCP; -O forces SCP, -r copies folders)
+ocrt scp -r dir me@web1:/tmp/       # copy files or folders over SCP (same as ocrt cp -O)
 ocrt keygen -t ed25519              # create ~/.ssh/id_ed25519 and .pub
 ocrt pka me@web1                    # add your public key to the host's authorized_keys
 ```
@@ -461,14 +478,16 @@ if crt.Screen.WaitForString("#", 10) {
 
 | Object | Members |
 | --- | --- |
-| `crt` | `Screen`, `Session`, `Dialog`, `Clipboard`, `FileTransfer`, `Window`, `Arguments`, `ScriptFullName`, `Version`, `Sleep(ms)`, `GetScriptTab()`, `GetActiveTab()`, `GetTab(n)` (from 1), `GetTabCount()`, `GetLastError()` (0 when the last call worked), `GetLastErrorMessage()`, `ClearLastError()`, `OpenSessionConfiguration(session)`, `Quit()` |
-| `Screen` | `Send(text)`; `WaitForString(text[, timeout[, ms]])`, `WaitForStrings([a, b, ...][, timeout[, ms]])` (the number of the text seen, from 1; 0 on timeout), `ReadString(text or [a, b, ...][, timeout[, ms]])` (the output before it); `MatchIndex`, `Synchronous`, `IgnoreCase`, `IgnoreEscape` (waits skip escape sequences); `Get(row1, col1, row2, col2)`, `Get2(...)` (rows joined by CR LF), `CurrentRow`, `CurrentColumn`, `Rows`, `Columns`, `Selection` (the selected text), `WaitForCursor([timeout[, ms]])`, `Clear()` |
-| `Session` | `Connect(target)` (the script continues in the new tab), `ConnectInTab(target)` (returns the tab), `Disconnect()`, `Connected`, `SetStatusText(text)`, `Config` (the tab's saved session) |
-| Tab | `Screen`, `Session`, `Caption`, `Activate()` |
+| `crt` | `Screen`, `Session`, `Dialog`, `Clipboard`, `FileTransfer`, `Window`, `GlobalConfiguration`, `CommandWindow`, `Arguments`, `ScriptFullName`, `Version`, `ActivePrinter`, `Sleep(ms)`, `GetScriptTab()`, `GetActiveTab()`, `GetTab(n)` (from 1), `GetTabCount()`, `GetLastError()` (0 when the last call worked), `GetLastErrorMessage()`, `ClearLastError()`, `OpenSessionConfiguration(session)`, `Quit()` |
+| `Screen` | `Send(text)`, `SendKeys(keys)` (`~`, `{ENTER}`, `^c`, `%x`, `+x`, `{F1}`–`{F12}`, `{UP N}`, ...), `SendSpecial(name)` (`SSH_BREAK`, `TN_BREAK`, `MENU_CLEAR_SCREEN`, ...); `WaitForString(text[, timeout[, ms]])`, `WaitForStrings([a, b, ...][, timeout[, ms]])` (the number of the text seen, from 1; 0 on timeout), `ReadString(text or [a, b, ...][, timeout[, ms]])` (the output before it); `MatchIndex`, `Synchronous`, `IgnoreCase`, `IgnoreEscape` (waits skip escape sequences); `Get(row1, col1, row2, col2)`, `Get2(...)` (rows joined by CR LF), `CurrentRow`, `CurrentColumn`, `Rows`, `Columns`, `Selection` (the selected text), `WaitForCursor([timeout[, ms]])`, `WaitForKey([timeout[, ms]])`, `Clear([scrollback])` |
+| `Session` | `Connect(target[, wait[, quiet]])` (the script continues in the new tab), `ConnectInTab(target[, auth[, quiet]])` (returns the tab), `Disconnect()`, `Connected`, `SetStatusText(text)`, `Config` (the tab's saved session), `Log(enable[, append[, raw]])`, `LogUsingSessionOptions()`, `LogFileName`, `Logging`, `Lock(password[, hide])`, `Unlock(password)`, `Locked`, `RemoteAddress`, `RemotePort`, `LocalAddress`, `Username`, `Path` |
+| Tab | `Screen`, `Session`, `Caption` (readable and writable), `Index` (from 1), `Selected`, `Activate()`, `Close()`, `Clone()`, `ConnectSftp()` |
 | `Dialog` | `MessageBox(text[, title[, style]])`, `Prompt(text[, title[, default[, password]]])` ("" if cancelled), `FileOpenDialog(title[, button[, file[, filter]]])`, `FileSaveDialog(title[, file[, filter]])` |
 | `Clipboard` | `Text` |
-| `Window` | `Caption` |
-| `FileTransfer` | `DownloadFolder`, `AddToUploadList(file)` (a Zmodem upload of it starts when the host runs `rz`), `ClearUploadList()`, `SendYmodem()`, `SendKermit()` (the upload list's first file), `SendXmodem(file)`, `ReceiveXmodem(name)`, `ReceiveYmodem()`, `ReceiveKermit()` (into the download folder); each waits for the transfer to end |
+| `Window` | `Caption`, `Active`, `State` (1 normal, 2 minimised, 3 maximised), `Show(state)` |
+| `CommandWindow` | `Text`, `Visible`, `SendToAllSessions`, `SendCharactersImmediately`, `Send()` |
+| `GlobalConfiguration` | `GetOption(name)`, `SetOption(name, value)`, `Save()` |
+| `FileTransfer` | `DownloadFolder`, `AddToUploadList(file)` (a Zmodem upload of it starts when the host runs `rz`), `ClearUploadList()`, `SendAscii(file)`, `SendBinary(file)`, `ReceiveAscii(file)`, `SendZmodem()`, `SendYmodem()`, `SendKermit()` (the upload list's first file), `SendXmodem(file)`, `SendScp(file)`, `ReceiveXmodem(name)`, `ReceiveYmodem()`, `ReceiveKermit()`, `ReceiveScp(remote)` (into the download folder); each waits for the transfer to end |
 | Session configuration | `GetOption(name)`, `SetOption(name, value)`, `Save([session])` |
 | `Arguments` | `Count`, `GetArg(i)`, `Arguments[i]` |
 
@@ -522,6 +541,25 @@ also ends the programs it started. On Linux a locked script also cannot read
 other programs' memory (OpenCRT's passwords) or use the kernel's riskier
 calls. The lock stops surprises, not a script written to get round it: run
 only scripts you would run outside OpenCRT.
+
+### Converting SecureCRT Python scripts to Rhai
+**Script > Convert SecureCRT Scripts...** converts one or more SecureCRT
+Python 3 scripts (or a whole folder) into Rhai (`.rhai`) using the
+`opencrt-convert` helper. You can also run it directly from the command line:
+
+```
+opencrt-convert script.py              # writes script.rhai beside script.py
+opencrt-convert -o out/ scripts/       # converts a folder recursively
+opencrt-convert --json script.py       # machine-readable report
+```
+
+Importing SecureCRT sessions (**Tools > Import SecureCRT Sessions...**) also
+imports each session's logon script setting and converts referenced `.py`
+scripts into OpenCRT's `scripts` folder. Constructs that have no Rhai
+equivalent (such as classes or `subprocess` / `os.system`) are written with
+`// TODO:` comments that make Script Editor's Check fail until reviewed;
+single-file conversions open straight in the Script Editor. Python 2 scripts
+are refused without writing a `.rhai` file.
 
 ## Build and run
 Requires Rust (stable) and, on Windows, the MSVC build tools. On Linux, a C

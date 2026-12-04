@@ -295,6 +295,8 @@ pub enum InstallKind {
     Package { repo: bool },
     /// The Windows portable zip (`portable.txt` beside the program).
     Portable,
+    /// The `.flatpak` bundle: Flatpak keeps the app under /app.
+    Flatpak,
     /// The MSI, a copied folder or a development build.
     Manual,
 }
@@ -308,6 +310,8 @@ impl InstallKind {
             Self::InnoSetup
         } else if dir.ends_with("Contents/MacOS") && dir.parent().and_then(Path::parent).is_some_and(|app| app.extension().is_some_and(|e| e == "app")) {
             Self::MacBundle
+        } else if exe.starts_with("/app/") {
+            Self::Flatpak
         } else if exe.starts_with("/usr/") {
             Self::Package { repo: repo_configured(Path::new("/")) }
         } else {
@@ -324,6 +328,7 @@ impl InstallKind {
                 tr!("To get it, and later versions, with your system's updates, set up the OpenCRT package repository once: kimp0ssible-no.github.io/OpenCRT")
             }
             Self::Portable => tr!("Download the portable zip from the release page and replace the program files in this folder; the settings folder stays as it is."),
+            Self::Flatpak => tr!("Download the new .flatpak from the release page and install it with flatpak install --user."),
             Self::Manual => tr!("Download it from the release page."),
         }
     }
@@ -331,9 +336,9 @@ impl InstallKind {
     /// The release file this kind of install updates itself from.
     pub fn asset(self, version: &str) -> Option<String> {
         match self {
-            Self::InnoSetup => Some(format!("opencrt-{version}-x64-setup.exe")),
+            Self::InnoSetup => Some(format!("opencrt-{version}-{}-setup.exe", if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" })),
             Self::MacBundle => Some("OpenCRT.dmg".to_string()),
-            Self::Package { .. } | Self::Portable | Self::Manual => None,
+            Self::Package { .. } | Self::Portable | Self::Flatpak | Self::Manual => None,
         }
     }
 }
@@ -378,9 +383,22 @@ mod tests {
         assert_eq!(InstallKind::of(&stick.join("opencrt.exe")), InstallKind::Portable);
         assert_eq!(InstallKind::of(&mac.join("opencrt")), InstallKind::MacBundle);
         assert!(matches!(InstallKind::of(Path::new("/usr/bin/opencrt")), InstallKind::Package { .. }));
+        assert_eq!(InstallKind::of(Path::new("/tmp/.mount_OpenCRaB12cD/usr/bin/opencrt")), InstallKind::Manual);
+        assert_eq!(InstallKind::of(Path::new("/app/bin/opencrt")), InstallKind::Flatpak);
+        assert_eq!(InstallKind::Flatpak.asset("1.2.3"), None);
         assert_eq!(InstallKind::of(&dir.join("target/release/opencrt")), InstallKind::Manual);
         assert_eq!(InstallKind::of(&dir.join("MacOS/opencrt")), InstallKind::Manual);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn setup_of_this_architecture() {
+        let setup = InstallKind::InnoSetup.asset("1.2.3").unwrap();
+        #[cfg(target_arch = "x86_64")]
+        assert_eq!(setup, "opencrt-1.2.3-x64-setup.exe");
+        #[cfg(target_arch = "aarch64")]
+        assert_eq!(setup, "opencrt-1.2.3-arm64-setup.exe");
+        assert_eq!(InstallKind::Portable.asset("1.2.3"), None);
     }
 
     #[test]

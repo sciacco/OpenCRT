@@ -3239,3 +3239,72 @@ msgstr "Nombre de usuario para {}:"
 
 msgid "Password for {} on {}:"
 msgstr "Contraseña para {} en {}:"
+
+msgid "Download the new .flatpak from the release page and install it with flatpak install --user."
+msgstr "Descargue el nuevo .flatpak desde la página de la versión e instálelo con flatpak install --user."
+
+msgid "SCP (SSH sessions)"
+msgstr "SCP (sesiones SSH)"
+
+msgid "SCP"
+msgstr "SCP"
+
+msgid "Send SCP..."
+msgstr "Enviar por SCP..."
+
+msgid "Receive SCP..."
+msgstr "Recibir por SCP..."
+
+msgid "Convert SecureCRT Scripts..."
+msgstr "Convertir scripts de SecureCRT..."
+
+msgid "Convert SecureCRT Scripts"
+msgstr "Convertir scripts de SecureCRT"
+
+msgid "Convert SecureCRT Scripts Folder"
+msgstr "Carpeta de scripts de SecureCRT a convertir"
+
+msgid "Python scripts"
+msgstr "Scripts de Python"
+
+msgid "Remote file path:"
+msgstr "Ruta del archivo remoto:"
+
+msgid "SCP requires a connected SSH2 session."
+msgstr "SCP requiere una sesión SSH2 conectada."
+
+msgid "An SCP transfer is already running in this tab."
+msgstr "Ya hay una transferencia SCP en curso en esta pestaña."
+
+msgid "SCP: sending..."
+msgstr "SCP: enviando..."
+
+msgid "SCP: receiving..."
+msgstr "SCP: recibiendo..."
+
+msgid "Files..."
+msgstr "Archivos..."
+
+msgid "Folder..."
+msgstr "Carpeta..."
+
+msgid "Choose Python 3 (.py) SecureCRT scripts or a folder of scripts to convert to Rhai (.rhai)."
+msgstr "Elija scripts de SecureCRT en Python 3 (.py) o una carpeta de scripts para convertir a Rhai (.rhai)."
+
+msgid "No Python (.py) scripts were found."
+msgstr "No se encontraron scripts de Python (.py)."
+
+msgid "Converted {}."
+msgstr "Se convirtió {}."
+
+msgid "Converted with {} TODO item(s); fix them before running."
+msgstr "Convertido con {} elemento(s) TODO; corríjalos antes de ejecutar."
+
+msgid "Converted: {}, partial (TODO): {}, Python 2 refused: {}, errors: {}."
+msgstr "Convertidos: {}, parciales (TODO): {}, Python 2 rechazados: {}, errores: {}."
+
+msgid " Converted logon scripts: {}."
+msgstr " Scripts de inicio convertidos: {}."
+
+msgid "The script converter ({}) is missing; it must be installed next to OpenCRT."
+msgstr "Falta el conversor de scripts ({}); debe estar instalado junto a OpenCRT."

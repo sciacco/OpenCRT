@@ -3240,3 +3240,72 @@ msgstr "Uživatelské jméno pro {}:"
 
 msgid "Password for {} on {}:"
 msgstr "Heslo pro {} na {}:"
+
+msgid "Download the new .flatpak from the release page and install it with flatpak install --user."
+msgstr "Stáhněte nový .flatpak ze stránky vydání a nainstalujte jej příkazem flatpak install --user."
+
+msgid "SCP (SSH sessions)"
+msgstr "SCP (relace SSH)"
+
+msgid "SCP"
+msgstr "SCP"
+
+msgid "Send SCP..."
+msgstr "Odeslat přes SCP..."
+
+msgid "Receive SCP..."
+msgstr "Přijmout přes SCP..."
+
+msgid "Convert SecureCRT Scripts..."
+msgstr "Převést skripty SecureCRT..."
+
+msgid "Convert SecureCRT Scripts"
+msgstr "Převést skripty SecureCRT"
+
+msgid "Convert SecureCRT Scripts Folder"
+msgstr "Složka skriptů SecureCRT k převodu"
+
+msgid "Python scripts"
+msgstr "Skripty Python"
+
+msgid "Remote file path:"
+msgstr "Cesta ke vzdálenému souboru:"
+
+msgid "SCP requires a connected SSH2 session."
+msgstr "SCP vyžaduje připojenou relaci SSH2."
+
+msgid "An SCP transfer is already running in this tab."
+msgstr "Na této kartě již probíhá přenos SCP."
+
+msgid "SCP: sending..."
+msgstr "SCP: odesílání..."
+
+msgid "SCP: receiving..."
+msgstr "SCP: přijímání..."
+
+msgid "Files..."
+msgstr "Soubory..."
+
+msgid "Folder..."
+msgstr "Složka..."
+
+msgid "Choose Python 3 (.py) SecureCRT scripts or a folder of scripts to convert to Rhai (.rhai)."
+msgstr "Vyberte skripty SecureCRT v Pythonu 3 (.py) nebo složku skriptů k převodu do Rhai (.rhai)."
+
+msgid "No Python (.py) scripts were found."
+msgstr "Nebyly nalezeny žádné skripty Python (.py)."
+
+msgid "Converted {}."
+msgstr "Převedeno {}."
+
+msgid "Converted with {} TODO item(s); fix them before running."
+msgstr "Převedeno s {} položkami TODO; před spuštěním je opravte."
+
+msgid "Converted: {}, partial (TODO): {}, Python 2 refused: {}, errors: {}."
+msgstr "Převedeno: {}, částečně (TODO): {}, odmítnuto Python 2: {}, chyby: {}."
+
+msgid " Converted logon scripts: {}."
+msgstr " Převedené přihlašovací skripty: {}."
+
+msgid "The script converter ({}) is missing; it must be installed next to OpenCRT."
+msgstr "Převodník skriptů ({}) chybí; musí být nainstalován vedle OpenCRT."

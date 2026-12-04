@@ -3240,3 +3240,72 @@ msgstr "Ім’я користувача для {}:"
 
 msgid "Password for {} on {}:"
 msgstr "Пароль для {} на {}:"
+
+msgid "Download the new .flatpak from the release page and install it with flatpak install --user."
+msgstr "Завантажте новий .flatpak зі сторінки випуску та встановіть його командою flatpak install --user."
+
+msgid "SCP (SSH sessions)"
+msgstr "SCP (сеанси SSH)"
+
+msgid "SCP"
+msgstr "SCP"
+
+msgid "Send SCP..."
+msgstr "Надіслати через SCP..."
+
+msgid "Receive SCP..."
+msgstr "Отримати через SCP..."
+
+msgid "Convert SecureCRT Scripts..."
+msgstr "Конвертувати скрипти SecureCRT..."
+
+msgid "Convert SecureCRT Scripts"
+msgstr "Конвертувати скрипти SecureCRT"
+
+msgid "Convert SecureCRT Scripts Folder"
+msgstr "Тека зі скриптами SecureCRT для конвертації"
+
+msgid "Python scripts"
+msgstr "Скрипти Python"
+
+msgid "Remote file path:"
+msgstr "Шлях до віддаленого файлу:"
+
+msgid "SCP requires a connected SSH2 session."
+msgstr "SCP потребує підключеного сеансу SSH2."
+
+msgid "An SCP transfer is already running in this tab."
+msgstr "У цій вкладці вже триває передавання SCP."
+
+msgid "SCP: sending..."
+msgstr "SCP: надсилання..."
+
+msgid "SCP: receiving..."
+msgstr "SCP: отримання..."
+
+msgid "Files..."
+msgstr "Файли..."
+
+msgid "Folder..."
+msgstr "Тека..."
+
+msgid "Choose Python 3 (.py) SecureCRT scripts or a folder of scripts to convert to Rhai (.rhai)."
+msgstr "Виберіть скрипти SecureCRT на Python 3 (.py) або теку зі скриптами для конвертації в Rhai (.rhai)."
+
+msgid "No Python (.py) scripts were found."
+msgstr "Скриптів Python (.py) не знайдено."
+
+msgid "Converted {}."
+msgstr "Конвертовано {}."
+
+msgid "Converted with {} TODO item(s); fix them before running."
+msgstr "Конвертовано з {} пунктами TODO; виправте їх перед запуском."
+
+msgid "Converted: {}, partial (TODO): {}, Python 2 refused: {}, errors: {}."
+msgstr "Конвертовано: {}, частково (TODO): {}, відхилено Python 2: {}, помилки: {}."
+
+msgid " Converted logon scripts: {}."
+msgstr " Конвертовано скрипти входу: {}."
+
+msgid "The script converter ({}) is missing; it must be installed next to OpenCRT."
+msgstr "Конвертер скриптів ({}) відсутній; він має бути встановлений поруч з OpenCRT."
